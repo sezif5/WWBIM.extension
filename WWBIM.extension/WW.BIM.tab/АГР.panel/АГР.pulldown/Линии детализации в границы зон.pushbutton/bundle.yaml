@@ -1,0 +1,10 @@
+title:
+  ru: "Линии детализации\nв границы зон"
+  en_us: "Detail lines\nto area boundaries"
+tooltip:
+  ru: "Создаёт границы зон по выделенным линиям детализации на текущем плане зонирования. Исходные линии не удаляются."
+  en_us: "Creates area boundaries from selected detail lines on the active area plan. Source lines are preserved."
+author: "WWBIM"
+context: doc-project
+min_revit_version: 2022
+max_revit_version: 2024

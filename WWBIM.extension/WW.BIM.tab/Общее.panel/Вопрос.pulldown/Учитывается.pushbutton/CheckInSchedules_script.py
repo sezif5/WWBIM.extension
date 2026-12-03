@@ -97,8 +97,9 @@ def find_schedules_for_element(element, only_on_sheets=False, schedule_sheet_map
     schedules = list(FilteredElementCollector(doc).OfClass(ViewSchedule))
     
     # Если нужно проверять только спецификации на листах
-    if only_on_sheets and schedule_sheet_map:
-        schedules = [s for s in schedules if s.Id.IntegerValue in schedule_sheet_map]
+    if only_on_sheets:
+        placed_ids = schedule_sheet_map or {}
+        schedules = [s for s in schedules if s.Id.IntegerValue in placed_ids]
     
     total = len(schedules)
     if total == 0:
@@ -274,18 +275,12 @@ def main():
     
     # Сначала получаем общее количество спецификаций для определения необходимости диалога
     all_schedules_count = FilteredElementCollector(doc).OfClass(ViewSchedule).GetElementCount()
-    only_on_sheets = False
-    
-    if all_schedules_count > 50:
-        result = forms.alert(
-            u"Спецификаций для проверки > 50. Проверять только спецификации, размещённые на листах?",
-            yes=True,
-            no=True,
-            cancel=True
-        )
-        if result is None:  # Cancel
-            return
-        only_on_sheets = result  # True = да, False = нет
+    choice = forms.CommandSwitchWindow.show(
+        [u"Только спецификации на листах", u"Все спецификации проекта"],
+        message=u"Какие спецификации проверять? Всего: {0}.".format(all_schedules_count))
+    if choice is None:
+        return
+    only_on_sheets = choice == u"Только спецификации на листах"
     
     schedules = find_schedules_for_element(element, only_on_sheets, schedule_sheet_map)
     show_schedules_table(schedules, schedule_sheet_map)

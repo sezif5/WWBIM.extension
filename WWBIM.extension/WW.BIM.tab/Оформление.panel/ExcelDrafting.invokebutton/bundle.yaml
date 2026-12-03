@@ -1,0 +1,12 @@
+title:
+  ru: "Excel\nDrafting"
+  en_us: "Excel\nDrafting"
+tooltip:
+  ru: "Импортирует и обновляет данные из Excel в оформительские элементы Revit."
+  en_us: "Imports and updates Excel data in Revit drafting elements."
+author: "Vlad"
+context: doc-project
+assembly: ExcelDrafting_2024
+command: ExcelDrafting.MainWindow
+min_revit_version: 2022
+max_revit_version: 2024

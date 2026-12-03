@@ -505,7 +505,7 @@ def pick_models():
     try:
         from sup import select_file as pick_models_custom
 
-        models = pick_models_custom() or []
+        models = pick_models_custom(sectioned=True) or []
         return list(models)
     except Exception:
         pass

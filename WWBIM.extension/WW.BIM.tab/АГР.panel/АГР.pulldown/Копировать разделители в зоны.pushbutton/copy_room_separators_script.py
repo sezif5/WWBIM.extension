@@ -26,9 +26,19 @@ def view_label(view):
 
 def selected_room_separators(doc, uidoc):
     result = []
-    for element_id in uidoc.Selection.GetElementIds():
+    pending_ids = list(uidoc.Selection.GetElementIds())
+    visited_ids = set()
+    while pending_ids:
+        element_id = pending_ids.pop()
         try:
+            id_value = element_id.IntegerValue
+            if id_value in visited_ids:
+                continue
+            visited_ids.add(id_value)
             element = doc.GetElement(element_id)
+            if isinstance(element, DB.Group):
+                pending_ids.extend(element.GetMemberIds())
+                continue
             if element is None or element.Category is None:
                 continue
             if element.Category.Id.IntegerValue == int(BuiltInCategory.OST_RoomSeparationLines):
@@ -86,7 +96,7 @@ def main():
     try:
         separators = selected_room_separators(doc, uidoc)
         if not separators:
-            forms.alert(u"Сначала выделите элементы категории «Разделитель помещений» на плане.",
+            forms.alert(u"Сначала выделите разделители помещений или группы, содержащие разделители, на плане.",
                         title=u"Разделители в границы зон")
             return
 

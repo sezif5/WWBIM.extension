@@ -314,7 +314,7 @@ def pick_models():
         pick_models_custom = None
     if callable(pick_models_custom):
         try:
-            models = pick_models_custom() or []
+            models = pick_models_custom(sectioned=True) or []
             return list(models)
         except Exception:
             pass

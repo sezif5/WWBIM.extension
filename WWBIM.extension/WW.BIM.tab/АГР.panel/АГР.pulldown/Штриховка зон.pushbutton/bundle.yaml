@@ -1,9 +1,9 @@
 title:
-  ru: "Штриховка\nзон"
-  en_us: "Area\nhatches"
+  ru: "Штриховка\nзон и помещений"
+  en_us: "Area / room\nhatches"
 tooltip:
-  ru: "Создать сплошные закрашенные области по расчетным границам площадей активного плана; при повторном запуске обновить только области этой команды."
-  en_us: "Create and refresh solid filled regions from areas on the active area plan."
+  ru: "Пересоздать штриховки зон или помещений на активном плане по расчётным границам Revit. Для помещений учитывается настройка расчёта площади проекта. Стыки и короткие сегменты обрабатываются с учётом минимальной длины кривых Revit, внутренние контуры сохраняются. Площадь каждой новой штриховки сравнивается с площадью источника с допуском 0,0001 м²; несовпадающие результаты не создаются. Отчёт содержит обе площади, разницу и обработку контура."
+  en_us: "Recreate area or room hatches on the active plan from Revit calculation boundaries. Room boundaries use the project's area computation settings. Gaps and short segments are processed using Revit's minimum curve length, retaining inner loops. Each new filled region must match its source area within 0.0001 m². The report shows both areas, their difference, and boundary processing details."
 author: "WWBIM"
 context: doc-project
 min_revit_version: 2022

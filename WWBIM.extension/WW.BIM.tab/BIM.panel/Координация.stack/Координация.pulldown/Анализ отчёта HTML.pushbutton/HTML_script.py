@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 # pyRevit pushbutton: HTML-отчёт по коллизиям (Navisworks XML) + Динамика (last 5) + Превью снимков конфликтов
-from __future__ import unicode_literals
+from __future__ import unicode_literals, print_function
 
 import os
 import re
 import io
 import json
 import datetime
+import sys
 import xml.etree.ElementTree as ET
 
 # pyRevit
@@ -60,10 +61,10 @@ def normalize_floor(raw):
     if u'кровл' in s_low: return u'Кровля'
     if u'подвал' in s_low or u'цок' in s_low: return u'Подвал'
     if s_low.startswith(u'отм'): return u'0 этаж'
-    m = re.search(ur'[_\s\-]0*([0-9]{1,3})[_\s\-]*этаж', s_low)
+    m = re.search(u'[_\\s\\-]0*([0-9]{1,3})[_\\s\\-]*этаж', s_low)
     if m:
         n=int(m.group(1)); return u'%d этаж'%n if n<=150 else u'Нет уровня'
-    m = re.search(ur'этаж[_\s\-]*0*([0-9]{1,3})', s_low)
+    m = re.search(u'этаж[_\\s\\-]*0*([0-9]{1,3})', s_low)
     if m:
         n=int(m.group(1)); return u'%d этаж'%n if n<=150 else u'Нет уровня'
     return s
@@ -76,11 +77,11 @@ _UNESCAPED_AMP = re.compile(u'&(?!#\\d+;|#x[0-9A-Fa-f]+;|amp;|lt;|gt;|apos;|quot
 
 def _guess_encoding(raw_bytes):
     try:
-        if raw_bytes[:2] in ('\xff\xfe', '\xfe\xff'):
+        if raw_bytes[:2] in (b'\xff\xfe', b'\xfe\xff'):
             return 'utf-16'
-        if raw_bytes.startswith('\xef\xbb\xbf'):
+        if raw_bytes.startswith(b'\xef\xbb\xbf'):
             return 'utf-8-sig'
-        m = re.search(r'^<\?xml[^>]*encoding=[\'"]([A-Za-z0-9_\-]+)[\'"]', raw_bytes[:200], re.I)
+        m = re.search(r'^<\?xml[^>]*encoding=[\'"]([A-Za-z0-9_\-]+)[\'"]', raw_bytes[:200].decode('ascii', 'ignore'), re.I)
         if m:
             return m.group(1)
     except Exception:
@@ -132,7 +133,7 @@ def _iter_nodes_texts_et(pl_elem):
     return out
 
 def _token_is_filename(t):
-    m = re.search(ur'([^\s\\/<>"]+\.(?:nwc|nwd|nwf|rvt))', t, re.I|re.U)
+    m = re.search(u'([^\\s\\\\/<>"]+\\.(?:nwc|nwd|nwf|rvt))', t, re.I|re.U)
     return m.group(1) if m else None
 
 def _extract_from_path_nodes(nodes):
@@ -154,7 +155,7 @@ def _extract_from_path_nodes(nodes):
     if fi >= 0:
         for j in range(fi+1, len(nodes)):
             tj = nodes[j]
-            if re.search(ur'(этаж|отм\.?|уров)', tj, re.I|re.U):
+            if re.search(u'(этаж|отм\\.?|уров)', tj, re.I|re.U):
                 floor = normalize_floor(tj); floor_idx = j; break
         if floor_idx is None and len(nodes) > fi+1:
             floor = normalize_floor(nodes[fi+1]); floor_idx = fi+1
@@ -400,10 +401,10 @@ def parse_xml(xml_path):
     xml_text = _load_and_sanitize_xml_text(xml_path)
     try:
         rows = _parse_with_elementtree(xml_text)
-        if rows:
-            return rows
-    except Exception:
-        pass
+        return rows
+    except Exception as ex:
+        if sys.platform != 'cli':
+            raise ValueError(u'Ошибка разбора XML: {0}'.format(ex))
     try:
         rows = _parse_with_dotnet(xml_text)
         return rows
@@ -1334,7 +1335,7 @@ var DATA = {rows: %ROWS%, statusColors: %SCOLORS%, history: %HISTORY%};
 </html>
 """
 
-def build_html(xml_path, rows, history):
+def build_html(xml_path, rows, history, output_path=None):
     # Дата формирования HTML
     ts = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
     # Название XML и его дата (mtime)
@@ -1353,7 +1354,7 @@ def build_html(xml_path, rows, history):
     html = html.replace('%HISTORY%', json.dumps(history, ensure_ascii=False))
     outdir = os.path.dirname(xml_path)
     outname = os.path.splitext(os.path.basename(xml_path))[0] + u'_report.html'
-    outpath = os.path.join(outdir, outname)
+    outpath = output_path or os.path.join(outdir, outname)
     with io.open(outpath, 'w', encoding='utf-8') as f:
         f.write(html)
     return outpath
@@ -1397,5 +1398,26 @@ def main():
     else:
         print('Saved:', outpath)
 
+def cli_main():
+    import argparse
+    parser = argparse.ArgumentParser(description=u'HTML-аналитика XML Navisworks')
+    parser.add_argument('xml_path')
+    parser.add_argument('--output', help=u'Путь к итоговому HTML')
+    args = parser.parse_args()
+    try:
+        xml_path = os.path.abspath(args.xml_path)
+        rows = parse_xml(xml_path)
+        history = find_history_reports(xml_path, limit=5)
+        outpath = build_html(xml_path, rows, history, output_path=args.output)
+        print(u'Сохранено: {0}'.format(outpath))
+        return 0
+    except Exception as ex:
+        print(u'Ошибка: {0}'.format(ex), file=sys.stderr)
+        return 1
+
+
 if __name__ == '__main__':
-    main()
+    if forms is not None:
+        main()
+    else:
+        sys.exit(cli_main())

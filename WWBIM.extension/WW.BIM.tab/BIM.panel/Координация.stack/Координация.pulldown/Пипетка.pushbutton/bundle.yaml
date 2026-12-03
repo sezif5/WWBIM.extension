@@ -4,14 +4,14 @@ title:
 
 tooltip:
   ru: >-
-    Выберите исходный экземпляр семейства, затем последовательно выбирайте
-    другие экземпляры этого же семейства. Значения доступных для записи
-    параметров экземпляра копируются сразу после каждого выбора.
-    Допускаются разные типы одного семейства. Нажмите Esc для завершения.
+    Выберите исходный элемент и режим копирования параметров экземпляра или типа.
+    Затем выбирайте приёмники любых семейств и категорий. При отличии типа,
+    семейства или категории появится предупреждение. Копируются только
+    совместимые доступные для записи параметры. Esc — завершить.
   en_us: >-
-    Select a source family instance, then select other instances of the same
-    family. Writable instance parameter values are copied after every pick.
-    Different family types are supported. Press Esc to finish.
+    Pick a source element and choose instance or type parameters. Select targets
+    across families and categories; confirm when types, families, or categories
+    differ. Only compatible writable parameters are copied. Esc to finish.
 
 author: Vlad
 help_url: "Error"

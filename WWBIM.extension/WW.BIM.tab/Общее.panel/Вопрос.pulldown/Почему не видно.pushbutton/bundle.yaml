@@ -2,6 +2,6 @@ title:
   ru: "Почему не видно элемент?"
   en_us: "Why is it not visible?"
 tooltip:
-  ru: "Выберите искомый элемент любым доступным методом (Найдите на другом виде, выберете, перейдите на нужный вид, либо включите режим Показать скрытые элементы), запустите плагин, в отчете будет выделена причина, почему элемент не отображается на виде."
+  ru: "Выберите искомый элемент на другом виде и перейдите на проверяемый вид либо выберите его в режиме «Показать скрытые элементы». Отчёт покажет выявленные причины невидимости, настройки диапазона с учётом категории и дисциплины, рекомендации и проверки, для которых не удалось получить достоверный результат."
 
-  en_us: "Select the desired element by any available method (Find it on another view, select it, go to the desired view, or enable Show hidden elements mode), run the plugin, and the report will highlight the reason why the element is not visible in the view."
+  en_us: "Select the element in another view and switch to the view being checked, or select it using Reveal Hidden Elements. The report lists detected visibility causes, category- and discipline-aware view range recommendations, and checks whose results could not be determined reliably."

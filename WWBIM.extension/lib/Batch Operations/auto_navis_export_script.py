@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 __title__ = "Экспорт NWC"
 __author__ = "vlad / you"
-__doc__ = "Экспорт .nwc без интерфейса. Читает объекты из Y:\\BIM\\Scripts\\Objects\\Ежедневная выгрузка.txt, пути из <object>.txt, папку экспорта из <object>_NWC.txt. Открытие РН через openbg: все, кроме начинающихся с '00_' и содержащих 'Link'/'Связь'. Совместимость Revit 2022/2023."
+__doc__ = u"Экспорт NWC через pyRevit. Главный TXT содержит пути к TXT проектов с секциями RevitServer_Path и NWC_Path. Путь к главному списку задаётся переменной WWBIM_OBJECTS_FILE."
 
 import os
 import sys
 import datetime
 import codecs
 import re
+import json
 from pyrevit import script, coreutils
 
 _this_dir = os.path.dirname(os.path.abspath(__file__))
@@ -48,11 +49,13 @@ import closebg
 
 SAVE_CREATED_VIEW = False
 
-OBJECTS_FILE = r"Y:\BIM\Scripts\Objects\AUTO_NWC\AUTO_NWC_Objects.txt"
-OBJECTS_BASE_DIR = r"Y:\BIM\Scripts\Objects"
+OBJECTS_FILE = os.path.abspath(os.environ.get(
+    "WWBIM_OBJECTS_FILE",
+    r"Y:\BIM\Scripts\Objects\Objects_for_AutoExport.txt",
+))
 
 # Логирование
-LOG_DIR = r"Y:\BIM\Scripts\Objects\AUTO_NWC\logs"
+LOG_DIR = os.environ.get("WWBIM_LOG_DIR", r"Y:\BIM\Scripts\Objects\AUTO_NWC\logs")
 
 if not os.path.exists(LOG_DIR):
     try:
@@ -330,44 +333,11 @@ def check_need_export(rvt_path, nwc_folder, object_name):
         result["rvt_date"] = get_file_modification_date(rvt_path, result["path_type"])
 
         rvt_filename = os.path.splitext(os.path.basename(rvt_path))[0]
-        nwc_path1 = os.path.join(nwc_folder, rvt_filename + ".nwc")
-        nwc_date1 = get_file_modification_date(nwc_path1, "local")
-
-        nwc_path2 = None
-        nwc_date2 = None
-
-        # Проверка суффикса _RXX
-        import re
-
-        match = re.search(r"_R(\d+)$", rvt_filename)
-        if match:
-            suffix = match.group(0)
-            version_num = int(match.group(1))
-            new_suffix = "_N{}".format(version_num + 1)
-            nwc_filename2 = rvt_filename.replace(suffix, new_suffix)
-            nwc_path2 = os.path.join(nwc_folder, nwc_filename2 + ".nwc")
-            nwc_date2 = get_file_modification_date(nwc_path2, "local")
-
-        # Определение используемой даты NWC
-        if nwc_date1 and nwc_date2:
-            if nwc_date1 > nwc_date2:
-                result["nwc_date"] = nwc_date1
-                result["nwc_used_path"] = nwc_path1
-            else:
-                result["nwc_date"] = nwc_date2
-                result["nwc_used_path"] = nwc_path2
-        elif nwc_date1:
-            result["nwc_date"] = nwc_date1
-            result["nwc_used_path"] = nwc_path1
-        elif nwc_date2:
-            result["nwc_date"] = nwc_date2
-            result["nwc_used_path"] = nwc_path2
-
-        # Целевой путь для NWC
-        if nwc_path2:
-            result["target_nwc_path"] = nwc_path2
-        else:
-            result["target_nwc_path"] = nwc_path1
+        nwc_path = os.path.join(nwc_folder, rvt_filename + ".nwc")
+        result["target_nwc_path"] = nwc_path
+        result["nwc_date"] = get_file_modification_date(nwc_path, "local")
+        if result["nwc_date"] is not None:
+            result["nwc_used_path"] = nwc_path
 
         # Проверка необходимости экспорта
         if result["path_type"] == "revit_server":
@@ -441,64 +411,84 @@ def _contains_exportable_geometry(geometry_element):
         return False
 
 
-def read_object_names():
-    """Читает имена объектов из файла Ежедневная выгрузка.txt"""
-    if not os.path.exists(OBJECTS_FILE):
-        log("ERROR: File not found: {}".format(OBJECTS_FILE))
-        return []
-    try:
-        with codecs.open(OBJECTS_FILE, "r", encoding="utf-8") as f:
-            names = [line.strip() for line in f if line.strip()]
-        if not names:
-            log("WARNING: File is empty: {}".format(OBJECTS_FILE))
-        return names
-    except Exception as e:
-        log("ERROR: Cannot read file: {}".format(e))
-        return []
+def read_text_lines(path):
+    with open(path, "rb") as stream:
+        raw = stream.read()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        text = raw.decode("utf-16")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1251")
+    return [line.strip() for line in text.splitlines()
+            if line.strip() and not line.strip().startswith(("#", ";"))]
 
 
-def read_model_paths(object_name):
-    r"""Читает пути к RVT файлам из <object_name>.txt в папке Y:\BIM\Scripts\Objects"""
-    log("  DEBUG: OBJECTS_BASE_DIR = {}".format(OBJECTS_BASE_DIR))
-    log("  DEBUG: object_name = {}".format(object_name))
-    paths_file = os.path.join(OBJECTS_BASE_DIR, object_name + ".txt")
-    log("  DEBUG: paths_file = {}".format(paths_file))
-    if not os.path.exists(paths_file):
-        log("WARNING: File not found: {}".format(paths_file))
-        return []
-    try:
-        with codecs.open(paths_file, "r", encoding="utf-8") as f:
-            paths = [line.strip() for line in f if line.strip()]
-        if not paths:
-            log("WARNING: File is empty: {}".format(paths_file))
-        return paths
-    except Exception as e:
-        log("ERROR: Cannot read file {}: {}".format(paths_file, e))
-        return []
+def resolve_config_path(value, base_dir):
+    path = os.path.expandvars(value.strip().strip('"'))
+    if not os.path.isabs(path):
+        path = os.path.join(base_dir, path)
+    return os.path.normpath(path)
 
 
-def read_export_folder(object_name):
-    r"""Читает папку для экспорта NWC из <object_name>_NWC.txt в папке Y:\BIM\Scripts\Objects"""
-    folder_file = os.path.join(OBJECTS_BASE_DIR, object_name + "_NWC.txt")
-    if not os.path.exists(folder_file):
-        log("WARNING: Folder file not found: {}".format(folder_file))
-        return default_export_root()
-    try:
-        with codecs.open(folder_file, "r", encoding="utf-8") as f:
-            folder = f.read().strip()
-        if not folder:
-            log("WARNING: Folder file is empty: {}".format(folder_file))
-            return default_export_root()
-        if not os.path.exists(folder):
-            try:
-                os.makedirs(folder)
-            except Exception as e:
-                log("ERROR: Cannot create folder {}: {}".format(folder, e))
-                return default_export_root()
-        return os.path.normpath(folder)
-    except Exception as e:
-        log("ERROR: Cannot read folder file {}: {}".format(folder_file, e))
-        return default_export_root()
+def read_project_files():
+    projects = []
+    seen = set()
+    for line in read_text_lines(OBJECTS_FILE):
+        path = resolve_config_path(line, os.path.dirname(OBJECTS_FILE))
+        if not path.lower().endswith(".txt"):
+            raise ValueError(u"В главном списке ожидается путь к TXT проекта: {}".format(line))
+        key = os.path.normcase(path)
+        if key not in seen:
+            seen.add(key)
+            projects.append(path)
+    if not projects:
+        raise ValueError(u"Главный список проектов пуст: {}".format(OBJECTS_FILE))
+    return projects
+
+
+def read_project_config(path):
+    sections = {}
+    section = None
+    known_sections = (
+        "RevitServer_Path", "NWC_Path", "NWF_Path", "NWD_Path",
+        "ClashReports_Path", "HTMLAnalytics_Path",
+    )
+    for line in read_text_lines(path):
+        if re.match(r"^[A-Za-z_]+:\s*$", line):
+            section = line.rstrip(": ").lower()
+            if section not in [name.lower() for name in known_sections]:
+                raise ValueError(u"Неизвестная секция: {}".format(line))
+            if section in sections:
+                raise ValueError(u"Повторная секция: {}".format(line))
+            sections[section] = []
+        elif section is None:
+            raise ValueError(u"Путь указан до заголовка секции: {}".format(line))
+        else:
+            sections[section].append(line.strip('"'))
+    models = sections.get("revitserver_path", [])
+    folders = sections.get("nwc_path", [])
+    if not models:
+        raise ValueError(u"Секция RevitServer_Path пуста или отсутствует: {}".format(path))
+    if len(folders) != 1:
+        raise ValueError(u"В NWC_Path должна быть ровно одна папка: {}".format(path))
+    base_dir = os.path.dirname(os.path.abspath(path))
+    model_paths = []
+    seen = set()
+    for model in models:
+        model = os.path.expandvars(model)
+        if not model.lower().endswith(".rvt"):
+            raise ValueError(u"Ожидается путь к RVT: {}".format(model))
+        if get_path_type(model) == "revit_server":
+            model = normalize_revit_server_path(model)
+        else:
+            model = resolve_config_path(model, base_dir)
+        key = model.lower()
+        if key not in seen:
+            seen.add(key)
+            model_paths.append(model)
+    return model_paths, resolve_config_path(folders[0], base_dir)
 
 
 out = script.get_output()
@@ -514,17 +504,6 @@ def to_model_path(user_visible_path):
         return ModelPathUtils.ConvertUserVisiblePathToModelPath(user_visible_path)
     except Exception:
         return None
-
-
-def default_export_root():
-    docs = os.path.join(os.path.expanduser("~"), "Documents")
-    root = os.path.join(docs, "NWC_Export")
-    if not os.path.exists(root):
-        try:
-            os.makedirs(root)
-        except Exception:
-            pass
-    return root
 
 
 # ---- SAFE BIC helpers (без getattr к BuiltInCategory) ----
@@ -909,18 +888,25 @@ def export_view_to_nwc_safe_replace(doc, view, target_nwc_path):
 
 def main():
     log("=" * 60)
-    object_names = read_object_names()
-    if not object_names:
-        log("ERROR: No objects found")
-        log("=" * 60)
+    try:
+        project_files = read_project_files()
+    except Exception as ex:
+        log(u"ОШИБКА: Не удалось прочитать список проектов: {}".format(ex))
         return
 
     all_models = []
-    for obj_name in object_names:
-        models = read_model_paths(obj_name)
-        if models:
+    config_errors = 0
+    for project_file in project_files:
+        try:
+            models, dest_folder = read_project_config(project_file)
+            if not os.path.isdir(dest_folder):
+                os.makedirs(dest_folder)
+            obj_name = os.path.splitext(os.path.basename(project_file))[0]
             for model_path in models:
-                all_models.append((obj_name, model_path))
+                all_models.append((obj_name, model_path, dest_folder))
+        except Exception as ex:
+            config_errors += 1
+            log(u"ОШИБКА: Проект {} пропущен: {}".format(project_file, ex))
 
     if not all_models:
         log("ERROR: No models found for export")
@@ -933,13 +919,12 @@ def main():
     # Счётчики статистики
     exported_count = 0
     skipped_count = 0
-    error_count = 0
+    error_count = config_errors
 
     t_all = coreutils.Timer()
-    for i, (obj_name, user_path) in enumerate(all_models):
+    for i, (obj_name, user_path, dest_folder) in enumerate(all_models):
         model_name = os.path.basename(user_path)
         file_wo_ext = os.path.splitext(model_name)[0]
-        dest_folder = read_export_folder(obj_name)
 
         out_file_expected = os.path.join(dest_folder, file_wo_ext + ".nwc")
         log(
@@ -952,6 +937,7 @@ def main():
         mp = to_model_path(user_path)
         if mp is None:
             log("  ERROR: Cannot convert path to ModelPath")
+            error_count += 1
             continue
 
         t_open = coreutils.Timer()
@@ -977,6 +963,7 @@ def main():
             )
         except Exception as e:
             log("  ERROR: Cannot open model: {}".format(e))
+            error_count += 1
             continue
         open_s = str(datetime.timedelta(seconds=int(t_open.get_time())))
 
@@ -994,6 +981,7 @@ def main():
             view, created = find_or_create_navis_view(doc)
         except Exception as e:
             log("  ERROR: Cannot create Navisworks view: {}".format(e))
+            error_count += 1
             if dialog_suppressor is not None:
                 try:
                     dialog_suppressor.detach()
@@ -1166,5 +1154,19 @@ def main():
     )
 
 
+    return {u"success": error_count == 0, u"total": len(all_models),
+            u"exported": exported_count, u"skipped": skipped_count, u"errors": error_count}
+
+
 if __name__ == "__main__":
-    main()
+    result = {u"success": False}
+    try:
+        result = main() or result
+    except Exception as ex:
+        result = {u"success": False, u"error": u"{}".format(ex)}
+        service_log(u"ОШИБКА: {}".format(ex))
+    finally:
+        status_path = os.environ.get("WWBIM_NWC_STATUS")
+        if status_path:
+            with codecs.open(status_path, "w", encoding="utf-8") as stream:
+                stream.write(json.dumps(result, ensure_ascii=False))

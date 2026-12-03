@@ -12,7 +12,7 @@ clr.AddReference("RevitAPIUI")
 
 from Autodesk.Revit.DB import (
     FilteredElementCollector, Grid, Line, XYZ, ReferenceArray, Reference,
-    ViewPlan, ViewSection
+    ViewPlan, ViewSection, Dimension
 )
 from Autodesk.Revit.UI import TaskDialog
 from pyrevit import revit, forms
@@ -27,10 +27,11 @@ def get_grid_direction(grid):
     dx = abs(end.X - start.X)
     dy = abs(end.Y - start.Y)
 
-    if dx > dy:
+    if dx > dy * 10:
         return u"horizontal"
-    else:
+    if dy > dx * 10:
         return u"vertical"
+    return None
 
 
 def get_grid_position(grid):
@@ -48,22 +49,85 @@ def get_grid_position(grid):
 
 
 def get_common_coordinate(grids, direction):
-    u"""Находит общую координату для размерной линии"""
-    coords = []
-
+    u"""Находит диапазон, общий для всех осей вдоль их направления."""
+    starts = []
+    ends = []
     for grid in grids:
         curve = grid.Curve
         start = curve.GetEndPoint(0)
         end = curve.GetEndPoint(1)
-
         if direction == u"horizontal":
-            # Для горизонтальных осей берем минимальный X
-            coords.append(min(start.X, end.X))
+            coords = (start.X, end.X)
         else:
-            # Для вертикальных осей берем минимальный Y
-            coords.append(min(start.Y, end.Y))
+            coords = (start.Y, end.Y)
+        starts.append(min(coords))
+        ends.append(max(coords))
+    return max(starts), min(ends)
 
-    return min(coords) if coords else 0
+
+def dimension_coordinate(view, grids, direction, offset):
+    low, high = get_common_coordinate(grids, direction)
+    if high <= low:
+        return None
+    try:
+        if view.CropBoxActive:
+            box = view.CropBox
+            corners = [box.Transform.OfPoint(XYZ(x, y, box.Min.Z))
+                       for x in (box.Min.X, box.Max.X)
+                       for y in (box.Min.Y, box.Max.Y)]
+            index = 0 if direction == u"horizontal" else 1
+            crop_min = min((point.X, point.Y)[index] for point in corners)
+            crop_max = max((point.X, point.Y)[index] for point in corners)
+            low = max(low, crop_min + 0.1)
+            high = min(high, crop_max - 0.1)
+    except Exception:
+        pass
+    if high <= low:
+        return None
+    return low + min(offset, (high - low) * 0.5)
+
+
+def get_dimension_elevation(view, grids):
+    try:
+        if view.GenLevel is not None:
+            return view.GenLevel.Elevation
+    except Exception:
+        pass
+    return grids[0].Curve.GetEndPoint(0).Z
+
+
+def existing_grid_dimensions(doc, view):
+    measured_pairs = set()
+    total_pairs = set()
+    for dimension in FilteredElementCollector(doc, view.Id).OfClass(Dimension):
+        try:
+            ids = [ref.ElementId.IntegerValue for ref in dimension.References]
+            if len(ids) < 2:
+                continue
+            for first, second in zip(ids, ids[1:]):
+                measured_pairs.add(frozenset((first, second)))
+            if len(ids) == 2:
+                total_pairs.add(frozenset(ids))
+        except Exception:
+            continue
+    return measured_pairs, total_pairs
+
+
+def reference_array(grids):
+    references = ReferenceArray()
+    for grid in grids:
+        references.Append(Reference(grid))
+    return references
+
+
+def dimension_line(grids, direction, coordinate, elevation):
+    first_pos = get_grid_position(grids[0])
+    last_pos = get_grid_position(grids[-1])
+    if direction == u"vertical":
+        return Line.CreateBound(XYZ(first_pos, coordinate, elevation),
+                                XYZ(last_pos, coordinate, elevation))
+    return Line.CreateBound(XYZ(coordinate, first_pos, elevation),
+                            XYZ(coordinate, last_pos, elevation))
 
 
 def create_dimension_line(doc, view, references, line):
@@ -76,7 +140,8 @@ def create_dimension_line(doc, view, references, line):
         return None
 
 
-def place_dimensions_on_grids(doc, view, direction, offset1=5, offset2=10):
+def place_dimensions_on_grids(doc, view, direction, measured_pairs, total_pairs,
+                              offset1=5, offset2=10):
     u"""Размещает размеры на осях заданного направления"""
     # Собираем все оси на виде
     grids = FilteredElementCollector(doc, view.Id)\
@@ -87,57 +152,63 @@ def place_dimensions_on_grids(doc, view, direction, offset1=5, offset2=10):
         return 0
 
     # Фильтруем оси по направлению
-    filtered_grids = [g for g in grids if get_grid_direction(g) == direction]
+    filtered_grids = [g for g in grids if isinstance(g.Curve, Line) and
+                      get_grid_direction(g) == direction]
 
     if len(filtered_grids) < 2:
         return 0
 
     # Сортируем оси по позиции
     sorted_grids = sorted(filtered_grids, key=lambda g: get_grid_position(g))
-
-    # Получаем общую базовую координату
-    base_coord = get_common_coordinate(sorted_grids, direction)
+    sorted_grids = [grid for index, grid in enumerate(sorted_grids)
+                    if index == 0 or abs(get_grid_position(grid) - get_grid_position(sorted_grids[index - 1])) > 1e-6]
+    if len(sorted_grids) < 2:
+        return 0
+    elevation = get_dimension_elevation(view, sorted_grids)
+    chain_coord = dimension_coordinate(view, sorted_grids, direction, offset1)
+    total_coord = dimension_coordinate(view, sorted_grids, direction, offset2)
+    if chain_coord is None:
+        return 0
+    if total_coord is not None and abs(total_coord - chain_coord) < 0.5:
+        low, high = get_common_coordinate(sorted_grids, direction)
+        if high - low >= 1.0:
+            total_coord = high - 0.25
+        else:
+            total_coord = None
 
     dimensions_created = 0
 
-    # Создаем цепочный размер между всеми осями
-    references_chain = ReferenceArray()
-    for grid in sorted_grids:
-        references_chain.Append(Reference(grid))
-
-    first_pos = get_grid_position(sorted_grids[0])
-    last_pos = get_grid_position(sorted_grids[-1])
-
-    # Создаем размерную линию для цепочки
-    if direction == u"vertical":
-        point1 = XYZ(first_pos, base_coord - offset1, 0)
-        point2 = XYZ(last_pos, base_coord - offset1, 0)
-    else:
-        point1 = XYZ(base_coord - offset1, first_pos, 0)
-        point2 = XYZ(base_coord - offset1, last_pos, 0)
-
-    dim_line_chain = Line.CreateBound(point1, point2)
-
-    if create_dimension_line(doc, view, references_chain, dim_line_chain):
-        dimensions_created += 1
-
-    # Создаем общий размер между крайними осями
-    if len(sorted_grids) >= 2:
-        references_total = ReferenceArray()
-        references_total.Append(Reference(sorted_grids[0]))
-        references_total.Append(Reference(sorted_grids[-1]))
-
-        if direction == u"vertical":
-            point1 = XYZ(first_pos, base_coord - offset2, 0)
-            point2 = XYZ(last_pos, base_coord - offset2, 0)
+    run = []
+    for first, second in zip(sorted_grids, sorted_grids[1:]):
+        pair = frozenset((first.Id.IntegerValue, second.Id.IntegerValue))
+        if pair in measured_pairs:
+            if len(run) >= 2:
+                line = dimension_line(run, direction, chain_coord, elevation)
+                if create_dimension_line(doc, view, reference_array(run), line):
+                    dimensions_created += 1
+                    for a, b in zip(run, run[1:]):
+                        measured_pairs.add(frozenset((a.Id.IntegerValue, b.Id.IntegerValue)))
+            run = []
         else:
-            point1 = XYZ(base_coord - offset2, first_pos, 0)
-            point2 = XYZ(base_coord - offset2, last_pos, 0)
-
-        dim_line_total = Line.CreateBound(point1, point2)
-
-        if create_dimension_line(doc, view, references_total, dim_line_total):
+            if not run:
+                run = [first]
+            run.append(second)
+    if len(run) >= 2:
+        line = dimension_line(run, direction, chain_coord, elevation)
+        if create_dimension_line(doc, view, reference_array(run), line):
             dimensions_created += 1
+            for a, b in zip(run, run[1:]):
+                measured_pairs.add(frozenset((a.Id.IntegerValue, b.Id.IntegerValue)))
+
+    if len(sorted_grids) > 2 and total_coord is not None:
+        extremes = (sorted_grids[0], sorted_grids[-1])
+        total_pair = frozenset((extremes[0].Id.IntegerValue,
+                               extremes[1].Id.IntegerValue))
+        if total_pair not in total_pairs:
+            line = dimension_line(extremes, direction, total_coord, elevation)
+            if create_dimension_line(doc, view, reference_array(extremes), line):
+                dimensions_created += 1
+                total_pairs.add(total_pair)
 
     return dimensions_created
 
@@ -161,16 +232,19 @@ else:
     if selected:
         with revit.Transaction(u"Размеры на осях"):
             total_dimensions = 0
+            measured_pairs, total_pairs = existing_grid_dimensions(doc, view)
 
             if selected == u"Вертикальные оси" or selected == u"Обе":
-                total_dimensions += place_dimensions_on_grids(doc, view, u"vertical")
+                total_dimensions += place_dimensions_on_grids(doc, view, u"vertical",
+                                                              measured_pairs, total_pairs)
 
             if selected == u"Горизонтальные оси" or selected == u"Обе":
-                total_dimensions += place_dimensions_on_grids(doc, view, u"horizontal")
+                total_dimensions += place_dimensions_on_grids(doc, view, u"horizontal",
+                                                              measured_pairs, total_pairs)
 
-            if total_dimensions > 0:
-                TaskDialog.Show(u"Готово",
-                    u"Создано размеров: {}".format(total_dimensions))
-            else:
-                TaskDialog.Show(u"Внимание",
-                    u"Не удалось создать размеры. Проверьте наличие осей на виде.")
+        if total_dimensions > 0:
+            TaskDialog.Show(u"Готово",
+                u"Создано размеров: {}".format(total_dimensions))
+        else:
+            TaskDialog.Show(u"Внимание",
+                u"Новые размеры не созданы: они уже есть или подходящие оси не найдены на виде.")

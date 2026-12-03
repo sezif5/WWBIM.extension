@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Копирование ведомостей" Width="1140" Height="760"
+        MinWidth="900" MinHeight="620" WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize" Background="#F5F6F8">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="Margin" Value="4,0,0,0"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Padding" Value="5,4"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Padding" Value="5,4"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+  </Window.Resources>
+  <Grid Margin="18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="Исходная ведомость" Foreground="#607080"/>
+      <TextBlock x:Name="source_label" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="filter_note" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#607080"/>
+    </StackPanel>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+      <TextBlock Text="Количество копий:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <TextBox x:Name="count_box" Text="20" Width="65"/>
+      <Button x:Name="resize_button" Content="Обновить строки"/>
+      <TextBlock Text="От 1 до 500. Уже введённые значения сохраняются при увеличении числа строк."
+                 VerticalAlignment="Center" Margin="12,0,0,0" Foreground="#607080"/>
+    </StackPanel>
+    <Border Grid.Row="2" Background="White" BorderBrush="#DCE1E7" BorderThickness="1" Padding="12" Margin="0,0,0,12">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*"/>
+          <ColumnDefinition Width="1.4*"/>
+          <ColumnDefinition Width="2*"/>
+          <ColumnDefinition Width="1.1*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="Фильтр для имени и автозаполнения" Margin="0,0,8,5"/>
+        <TextBlock Grid.Column="1" Text="Как вставлять значение" Margin="0,0,8,5"/>
+        <TextBlock Grid.Column="2" x:Name="token_label" Text="Какой фрагмент имени заменять" Margin="0,0,8,5"/>
+        <TextBlock Grid.Column="3" Text="Вхождения фрагмента" Margin="0,0,0,5"/>
+        <ComboBox Grid.Row="1" x:Name="filter_box" Margin="0,0,8,0"/>
+        <ComboBox Grid.Row="1" Grid.Column="1" x:Name="mode_box" Margin="0,0,8,0">
+          <ComboBoxItem Content="Заменить фрагмент"/>
+          <ComboBoxItem Content="Добавить в начало"/>
+          <ComboBoxItem Content="Добавить в конец"/>
+        </ComboBox>
+        <TextBox Grid.Row="1" Grid.Column="2" x:Name="token_box" Margin="0,0,8,0"/>
+        <ComboBox Grid.Row="1" Grid.Column="3" x:Name="occurrence_box">
+          <ComboBoxItem Content="Первое"/>
+          <ComboBoxItem Content="Последнее"/>
+          <ComboBoxItem Content="Все"/>
+        </ComboBox>
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,12,0,0">
+          <TextBlock Text="Последовательность для выбранного фильтра: с" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBox x:Name="start_box" Text="1" Width="65"/>
+          <TextBlock Text="шаг" VerticalAlignment="Center" Margin="10,0,8,0"/>
+          <TextBox x:Name="step_box" Text="1" Width="65"/>
+          <Button x:Name="sequence_button" Content="Заполнить столбец"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <TextBlock Grid.Row="3" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="#607080"
+               Text="Изменяйте значения в столбцах фильтров. Ctrl+V — вставка столбца или блока из Excel начиная с выбранной ячейки. Имя справа — предпросмотр. Операторы фильтров и остальные настройки сохраняются."/>
+    <DataGrid Grid.Row="4" x:Name="copies_grid" AutoGenerateColumns="False"
+              CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" CanUserReorderColumns="False"
+              SelectionUnit="Cell" SelectionMode="Extended" HeadersVisibility="Column"
+              EnableRowVirtualization="True" EnableColumnVirtualization="True"
+              RowHeight="30" ColumnHeaderHeight="38" GridLinesVisibility="Horizontal"
+              AlternatingRowBackground="#F0F4F7" Background="White"/>
+    <Grid Grid.Row="5" Margin="0,12,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="status_label" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button x:Name="cancel_button" Content="Отмена" IsCancel="True"/>
+        <Button x:Name="create_button" Content="Создать копии" MinWidth="140" Background="#D9EEE9"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

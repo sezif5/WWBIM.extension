@@ -2,8 +2,8 @@ title:
   ru: "Разделители в\nграницы зон"
   en_us: "Room separators\nto area boundaries"
 tooltip:
-  ru: "Копирует выделенные разделители помещений на выбранный план площадей как границы зон. Существующие линии не удаляются."
-  en_us: "Copies selected room separation lines to an area plan as area boundary lines. Existing lines are preserved."
+  ru: "Копирует выделенные разделители помещений, в том числе внутри выбранных групп и вложенных групп, на выбранный план площадей как границы зон. Один разделитель обрабатывается один раз за запуск. Существующие линии не удаляются."
+  en_us: "Copies selected room separation lines, including members of selected groups and nested groups, to an area plan as area boundary lines. Each separator is processed once per run. Existing lines are preserved."
 author: "WWBIM"
 context: doc-project
 min_revit_version: 2022

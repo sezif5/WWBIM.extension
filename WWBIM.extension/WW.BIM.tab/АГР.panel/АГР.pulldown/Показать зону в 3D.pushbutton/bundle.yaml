@@ -1,0 +1,10 @@
+title:
+  ru: "Показать зону\nв 3D"
+  en_us: "Show area\nin 3D"
+tooltip:
+  ru: "Показывает объём выбранной зоны на активном 3D-виде. Объём удаляется после закрытия окна предпросмотра."
+  en_us: "Shows the selected area as a volume in the active 3D view. The volume is deleted when the preview window closes."
+author: "WWBIM"
+context: doc-project
+min_revit_version: 2022
+max_revit_version: 2024

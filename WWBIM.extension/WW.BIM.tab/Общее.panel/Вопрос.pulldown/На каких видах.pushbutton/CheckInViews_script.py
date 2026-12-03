@@ -177,8 +177,9 @@ def find_views_for_element(element, only_on_sheets=False, view_sheet_map=None):
     all_views_list = list(FilteredElementCollector(doc).OfClass(View))
     
     # Если нужно проверять только виды на листах
-    if only_on_sheets and view_sheet_map:
-        views = [v for v in all_views_list if v.Id.IntegerValue in view_sheet_map]
+    if only_on_sheets:
+        placed_ids = view_sheet_map or {}
+        views = [v for v in all_views_list if v.Id.IntegerValue in placed_ids]
         output.print_md(u"ℹ Применён фильтр: проверяются только виды на листах ({} из {})".format(len(views), len(all_views_list)))
         output.print_md(u"")
     else:
@@ -411,18 +412,12 @@ def main():
     
     # Проверяем количество видов
     all_views = list(FilteredElementCollector(doc).OfClass(View))
-    only_on_sheets = False
-    
-    if len(all_views) > 200:
-        result = forms.alert(
-            u"Видов для проверки > 200. Проверять только виды, размещённые на листах?",
-            yes=True,
-            no=True,
-            cancel=True
-        )
-        if result is None:  # Cancel
-            return
-        only_on_sheets = result  # True = да, False = нет
+    choice = forms.CommandSwitchWindow.show(
+        [u"Только виды на листах", u"Все виды проекта"],
+        message=u"Какие виды проверять? Всего видов: {0}.".format(len(all_views)))
+    if choice is None:
+        return
+    only_on_sheets = choice == u"Только виды на листах"
     
     views_info = find_views_for_element(element, only_on_sheets, view_sheet_map)
     show_views_table(views_info, view_sheet_map, element)
